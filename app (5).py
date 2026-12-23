@@ -14,8 +14,9 @@ st.set_page_config(
 st.title("🏦 Bank Customers Data Analysis Dashboard")
 st.markdown(
     "Interactive analytics dashboard for exploring customer demographics, account balances, "
-    "loan distributions, credit scores, and account opening trends."
+    "loan distributions, credit scores, account opening trends, and key insights."
 )
+
 
 # 1. Load & Clean Dataset
 @st.cache_data
@@ -140,48 +141,61 @@ k3.metric("Average Monthly Income", f"PKR {avg_inc:,.0f}" if pd.notna(avg_inc) e
 k4.metric("Average Age (18-100)", f"{avg_age:.1f} yrs" if pd.notna(avg_age) else "N/A")
 k5.metric("Average Credit Score", f"{avg_cred:.1f}" if pd.notna(avg_cred) else "N/A")
 
-# 3. Detailed Key Insights
-with st.expander("📝 Detailed Key Insights & Data Quality Notes", expanded=True):
-    top_city_series = filtered_df["city_clean"].value_counts()
-    top_city_name = top_city_series.idxmax() if not top_city_series.empty else "N/A"
-    top_city_cnt = int(top_city_series.max()) if not top_city_series.empty else 0
+# 3. Key Insights Section (Dynamic by Selected Cities & Filters)
+st.subheader("💡 Key Insights")
 
-    bal_by_acc = filtered_df.groupby("account_type_clean")["account_balance_clean"].mean().dropna().sort_values(ascending=False)
-    top_acc_type = bal_by_acc.index[0] if not bal_by_acc.empty else "N/A"
-    top_acc_val = bal_by_acc.iloc[0] if not bal_by_acc.empty else 0.0
+top_city_series = filtered_df["city_clean"].value_counts()
+top_city_name = top_city_series.idxmax() if not top_city_series.empty else "N/A"
+top_city_cnt = int(top_city_series.max()) if not top_city_series.empty else 0
 
-    loan_counts = filtered_df[filtered_df["loan_type_clean"] != "No Loan / Missing"]["loan_type_clean"].value_counts()
-    top_loan = f"{loan_counts.idxmax()} ({int(loan_counts.max()):,})" if not loan_counts.empty else "N/A"
+bal_by_acc = filtered_df.groupby("account_type_clean")["account_balance_clean"].mean().dropna().sort_values(ascending=False)
+top_acc_type = bal_by_acc.index[0] if not bal_by_acc.empty else "N/A"
+top_acc_val = bal_by_acc.iloc[0] if not bal_by_acc.empty else 0.0
 
-    corr_val = filtered_df["monthly_income_clean"].corr(filtered_df["account_balance_clean"])
-    corr_str = f"{corr_val:.2f}" if pd.notna(corr_val) else "N/A"
+loan_counts = filtered_df[filtered_df["loan_type_clean"] != "No Loan / Missing"]["loan_type_clean"].value_counts()
+top_loan = f"{loan_counts.idxmax()} ({int(loan_counts.max()):,})" if not loan_counts.empty else "N/A"
 
-    year_counts = filtered_df["open_year"].dropna().value_counts()
-    month_counts = filtered_df["open_month"].dropna().value_counts()
-    peak_year = int(year_counts.idxmax()) if not year_counts.empty else "N/A"
-    peak_month = month_counts.idxmax() if not month_counts.empty else "N/A"
+corr_val = filtered_df["monthly_income_clean"].corr(filtered_df["account_balance_clean"])
+corr_str = f"{corr_val:.2f}" if pd.notna(corr_val) else "N/A"
 
-    col_ins_1, col_ins_2 = st.columns(2)
-    with col_ins_1:
-        st.markdown(f"""
-        - **Top City in Selection:** **{top_city_name}** ({top_city_cnt:,} records)
-        - **Highest Average Balance Account:** **{top_acc_type}** (PKR {top_acc_val:,.2f})
-        - **Most Common Loan Type:** **{top_loan}**
-        - **Income vs. Balance Correlation:** **{corr_str}**
-        """)
-    with col_ins_2:
-        st.markdown(f"""
-        - **Peak Account Opening Year:** **{peak_year}**
-        - **Peak Account Opening Month:** **{peak_month}**
-        - **Duplicate Customer IDs (in filtered view):** **{int(filtered_df["customer_id"].duplicated().sum()):,}**
-        - **Data Cleaning Applied:** Standardized city/account/status text, stripped `Rs.`/`PKR`/commas from currency fields, parsed dates safely, and isolated out-of-range ages (`<18` or `>100`).
-        """)
+year_counts = filtered_df["open_year"].dropna().value_counts()
+month_counts = filtered_df["open_month"].dropna().value_counts()
+peak_year = int(year_counts.idxmax()) if not year_counts.empty else "N/A"
+peak_month = month_counts.idxmax() if not month_counts.empty else "N/A"
+
+active_cnt = int((filtered_df["status_clean"] == "Active").sum())
+active_pct = (active_cnt / len(filtered_df) * 100) if len(filtered_df) > 0 else 0.0
+
+i_col1, i_col2, i_col3 = st.columns(3)
+with i_col1:
+    st.markdown(f"""
+    - **Leading City in Selection:** **{top_city_name}** accounts for **{top_city_cnt:,}** records in the current selection.
+    - **Account Status Health:** **{active_cnt:,}** accounts (**{active_pct:.1f}%**) are marked as **Active**.
+    """)
+with i_col2:
+    st.markdown(f"""
+    - **Highest Balance Account Type:** **{top_acc_type}** leads with an average balance of **PKR {top_acc_val:,.2f}**.
+    - **Most Popular Loan Category:** **{top_loan}** is the most frequent loan type among filtered records.
+    """)
+with i_col3:
+    st.markdown(f"""
+    - **Income vs. Balance Correlation:** The correlation coefficient is **{corr_str}**, showing how monthly income relates to balance.
+    - **Peak Account Opening Period:** New accounts peaked in **{peak_year}** and seasonally in **{peak_month}**.
+    """)
+
+with st.expander("🧹 Data Cleaning & Quality Notes"):
+    st.markdown(f"""
+    - **Duplicate Customer IDs (in filtered view):** **{int(filtered_df["customer_id"].duplicated().sum()):,}**
+    - **Standardization Applied:** Trimmed extra whitespace and normalized casing for cities, account types, loan types, and account statuses.
+    - **Currency & Numeric Parsing:** Stripped currency labels (`Rs.`, `PKR`), commas, and non-numeric symbols before converting values to numbers.
+    - **Age & Date Validation:** Filtered realistic customer ages (`18–100`) for age charts/averages and safely parsed account opening dates into years and months.
+    """)
 
 st.divider()
 sns.set_theme(style="whitegrid")
 
-# 4. Visualizations
-st.subheader("📈 Visual Analytics")
+# 4. Visualizations with Chart-Specific Key Insights
+st.subheader("📈 Visual Analytics & Chart Insights")
 
 # Row 1: Age Distribution & City Breakdown
 r1_c1, r1_c2 = st.columns(2)
@@ -193,9 +207,14 @@ with r1_c1:
         sns.histplot(age_series, bins=20, kde=True, color="#2b8cbe", ax=ax)
         ax.set_xlabel("Customer Age (Years)")
         ax.set_ylabel("Number of Customers")
+        st.caption(
+            f"**Key Insight:** Valid customer ages span from **{age_series.min():.0f}** to **{age_series.max():.0f}** years, "
+            f"with a mean of **{age_series.mean():.1f}** and median of **{age_series.median():.1f}**."
+        )
     else:
         ax.text(0.5, 0.5, "No valid age data for selection", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No valid age values (18–100) are available for the selected filters.")
     ax.set_title("Age Distribution", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -217,9 +236,14 @@ with r1_c2:
         ax.set_xlabel("City")
         ax.set_ylabel("Customer Count")
         ax.tick_params(axis="x", rotation=30)
+        st.caption(
+            f"**Key Insight:** **{city_counts.index[0]}** has the highest customer volume (**{int(city_counts.iloc[0]):,}**), "
+            f"across **{len(city_counts)}** selected city/cities."
+        )
     else:
         ax.text(0.5, 0.5, "No city data available", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No city records match the current filter selection.")
     ax.set_title("Customers per Selected City", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -247,9 +271,14 @@ with r2_c1:
         )
         ax.set_xlabel("Account Type")
         ax.set_ylabel("Average Balance (PKR)")
+        st.caption(
+            f"**Key Insight:** **{acc_bal.index[0]}** accounts hold the highest average balance at "
+            f"**PKR {acc_bal.iloc[0]:,.0f}**, compared to **{acc_bal.index[-1]}** at **PKR {acc_bal.iloc[-1]:,.0f}**."
+        )
     else:
         ax.text(0.5, 0.5, "No balance data available", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No account balance values available for the current selection.")
     ax.set_title("Average Account Balance by Type", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -271,9 +300,13 @@ with r2_c2:
         ax.set_xlabel("Loan Type")
         ax.set_ylabel("Number of Customers")
         ax.tick_params(axis="x", rotation=25)
+        st.caption(
+            f"**Key Insight:** The largest category is **{loan_dist.index[0]}** with **{int(loan_dist.iloc[0]):,}** records."
+        )
     else:
         ax.text(0.5, 0.5, "No loan data available", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No loan records available for the current selection.")
     ax.set_title("Loan Type Distribution", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -296,9 +329,15 @@ with r3_c1:
         )
         ax.set_xlabel("Monthly Income (PKR)")
         ax.set_ylabel("Account Balance (PKR)")
+        c_val = scatter_df["monthly_income_clean"].corr(scatter_df["account_balance_clean"])
+        st.caption(
+            f"**Key Insight:** Linear correlation between monthly income and account balance is **{c_val:.2f}**, "
+            f"indicating {'a positive association' if pd.notna(c_val) and c_val > 0.2 else 'weak or near-zero linear correlation'}."
+        )
     else:
         ax.text(0.5, 0.5, "Insufficient income/balance data", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** Insufficient monthly income and balance pairs to plot.")
     ax.set_title("Monthly Income vs. Account Balance", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -320,9 +359,12 @@ with r3_c2:
         )
         ax.set_xlabel("Account Status")
         ax.set_ylabel("Credit Score")
+        status_means = box_df.groupby("status_clean")["credit_score_clean"].mean().round(1).to_dict()
+        st.caption(f"**Key Insight:** Mean credit scores by status: {status_means}.")
     else:
         ax.text(0.5, 0.5, "No credit score data available", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No credit score data available for the current selection.")
     ax.set_title("Credit Score Distribution by Status", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -339,9 +381,13 @@ with r4_c1:
         ax.set_xticks(yr_series.index.astype(int))
         ax.set_xlabel("Opening Year")
         ax.set_ylabel("New Accounts")
+        best_yr = int(yr_series.idxmax())
+        best_yr_cnt = int(yr_series.max())
+        st.caption(f"**Key Insight:** Account openings peaked in **{best_yr}** with **{best_yr_cnt:,}** new accounts.")
     else:
         ax.text(0.5, 0.5, "No valid opening year data", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No valid opening year records available.")
     ax.set_title("Yearly New Accounts Opened", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -367,9 +413,13 @@ with r4_c2:
         ax.set_xlabel("Month")
         ax.set_ylabel("New Accounts")
         ax.tick_params(axis="x", rotation=45)
+        best_m = m_counts.idxmax()
+        best_m_cnt = int(m_counts.max())
+        st.caption(f"**Key Insight:** **{best_m}** recorded the highest monthly account openings (**{best_m_cnt:,}**).")
     else:
         ax.text(0.5, 0.5, "No valid opening month data", ha="center", va="center")
         ax.axis("off")
+        st.caption("**Key Insight:** No valid opening month records available.")
     ax.set_title("Monthly New Accounts Opened", fontweight="bold")
     plt.tight_layout()
     st.pyplot(fig)
@@ -400,6 +450,10 @@ ax.set_title("Numeric Feature Correlation Matrix", fontweight="bold")
 plt.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
+st.caption(
+    "**Key Insight:** Values near **+1.00** indicate strong positive correlation, near **-1.00** strong negative correlation, "
+    "and near **0.00** little to no linear relationship among numeric features."
+)
 
 # 5. Detailed City Breakdown Table & Filtered Data Preview
 st.divider()
